@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Laporan Kehadiran Harian Murid STS)</title>
+<style>
+  body{font-family:"Segoe UI",sans-serif;background:#f7faff;color:#222;margin:0;padding:0}
+  header{background:#007bff;color:#fff;text-align:center;padding:14px 10px;font-size:1.25rem;font-weight:600}
+  .container{max-width:980px;margin:22px auto;background:#fff;padding:20px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.08)}
+  .top{display:flex;gap:12px;margin-bottom:14px}
+  .top>div{flex:1}
+  label{font-weight:600;font-size:0.95rem;display:block;margin-bottom:6px}
+  input[type="date"],input[type="text"],input[type="number"]{width:100%;padding:7px;border:1px solid #d1dbe9;border-radius:8px;font-size:0.95rem}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{border:1px solid #e6eefc;padding:8px;text-align:center;font-size:0.92rem}
+  th{background:#e8f0fe}
+  tr:nth-child(even){background:#fbfdff}
+  .row-btn{padding:6px 10px;border-radius:8px;border:none;background:#007bff;color:#fff;cursor:pointer}
+  .row-btn:disabled{opacity:0.6;cursor:default}
+  .controls{display:flex;gap:8px;justify-content:center;margin-top:14px}
+  button.main{background:#007bff;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer}
+  #globalStatus{margin-top:12px;text-align:center;font-weight:600}
+  .row-status{font-size:0.88rem;margin-top:6px;color:green}
+  @media(max-width:720px){.top{flex-direction:column}}
+</style>
+</head>
+<body>
+<header>Laporan Kehadiran Harian Murid STS</header>
+
+<div class="container">
+  <div class="top">
+    <div>
+      <label for="tarikh">Tarikh</label>
+      <input type="date" id="tarikh">
+    </div>
+    <div>
+      <label for="hari">Hari</label>
+      <input type="text" id="hari" placeholder="Contoh: Isnin">
+    </div>
+  </div>
+
+  <table id="kehadiranTable" aria-describedby="tableDesc">
+    <thead>
+      <tr>
+        <th style="min-width:140px">Kelas</th>
+        <th style="min-width:140px">Nama Pengisi</th>
+        <th>Bil. Hadir</th>
+        <th>Jumlah Murid</th>
+        <th>Catatan</th>
+        <th>Simpan</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="controls">
+    <button class="main" id="saveAllLocal">💾 Simpan Tempatan</button>
+    <button class="main" id="exportCSV">📄 Eksport CSV</button>
+    <button class="main" id="clearAll">🗑️ Kosongkan Semua</button>
+  </div>
+
+  <div id="globalStatus" role="status" aria-live="polite"></div>
+  <p id="tableDesc" style="display:none">Setiap baris mempunyai ruang nama pengisi dan butang simpan tersendiri.</p>
+</div>
+
+<script>
+const GOOGLE_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyQZRxMEJGXNiAFIlWO9oPDVV9-UwrQwazoOLis91wodjArrQSQQpZjmnH6quYITro/exec";
+
+const kelasList = [
+  "1CEMPAKA","1KAA","1KENANGA","1MAWAR","1ORKID","1SEROJA",
+  "2CEMPAKA","2KAA","2KENANGA","2MAWAR","2ORKID","2SEROJA",
+  "3CEMPAKA","3KAA","3KENANGA","3MAWAR","3ORKID","3SEROJA",
+  "4AKAUN","4SAINS","4SENI 1","4SENI 2","4SENI 3","4TSWR",
+  "5AKAUN","5SAINS","5SENI 1","5SENI 2","5SENI 3","5TSWR",
+  "L6A1","L6A2","L6A3","L6A4","L6S1","L6S2","L6S3",
+  "U6A1","U6A2","U6A3","U6A4","U6S1","U6S2","U6S3"
+];
+
+const tbody = document.querySelector("#kehadiranTable tbody");
+const globalStatusEl = document.getElementById("globalStatus");
+
+kelasList.forEach(kelas => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td style="text-align:left;padding-left:12px">${kelas}</td>
+    <td><input class="pengisi" data-kelas="${kelas}" type="text" placeholder="Nama Pengisi" style="width:140px"></td>
+    <td><input class="hadir" data-kelas="${kelas}" type="number" min="0" inputmode="numeric" style="width:80px"></td>
+    <td><input class="jumlah" data-kelas="${kelas}" type="number" min="0" inputmode="numeric" style="width:90px"></td>
+    <td><input class="catatan" data-kelas="${kelas}" type="text" placeholder="Catatan..." style="min-width:150px"></td>
+    <td>
+      <button class="row-btn" data-kelas="${kelas}">Simpan</button>
+      <div class="row-status" data-status-for="${kelas}" aria-live="polite"></div>
+    </td>
+  `;
+  tbody.appendChild(tr);
+});
+
+function collectAllData() {
+  return {
+    tarikh: document.getElementById("tarikh").value,
+    hari: document.getElementById("hari").value,
+    kelas: kelasList.map(k => ({
+      nama: k,
+      pengisi: document.querySelector(`.pengisi[data-kelas="${k}"]`).value || "",
+      hadir: document.querySelector(`.hadir[data-kelas="${k}"]`).value || "",
+      jumlah: document.querySelector(`.jumlah[data-kelas="${k}"]`).value || "",
+      catatan: document.querySelector(`.catatan[data-kelas="${k}"]`).value || ""
+    }))
+  };
+}
+
+function saveLocal() {
+  localStorage.setItem("kehadiranSTS_v22", JSON.stringify(collectAllData()));
+  showGlobalStatus("✅ Data disimpan secara tempatan.", "green");
+}
+
+function loadLocal() {
+  const raw = localStorage.getItem("kehadiranSTS_v22");
+  if (!raw) return;
+  try {
+    const data = JSON.parse(raw);
+    document.getElementById("tarikh").value = data.tarikh || "";
+    document.getElementById("hari").value = data.hari || "";
+    (data.kelas||[]).forEach(d=>{
+      document.querySelector(`.pengisi[data-kelas="${d.nama}"]`).value = d.pengisi || "";
+      document.querySelector(`.hadir[data-kelas="${d.nama}"]`).value = d.hadir || "";
+      document.querySelector(`.jumlah[data-kelas="${d.nama}"]`).value = d.jumlah || "";
+      document.querySelector(`.catatan[data-kelas="${d.nama}"]`).value = d.catatan || "";
+    });
+  }catch(e){console.error(e);}
+}
+
+async function saveRowToGoogle(kelas){
+  const tarikh=document.getElementById("tarikh").value;
+  const hari=document.getElementById("hari").value;
+  const pengisi=document.querySelector(`.pengisi[data-kelas="${kelas}"]`).value.trim();
+  const hadir=document.querySelector(`.hadir[data-kelas="${kelas}"]`).value||"";
+  const jumlah=document.querySelector(`.jumlah[data-kelas="${kelas}"]`).value||"";
+  const catatan=document.querySelector(`.catatan[data-kelas="${kelas}"]`).value||"";
+
+  if(!tarikh||!hari){
+    showRowStatus(kelas,"⚠️ Isi Tarikh & Hari dahulu.","orange");return;
+  }
+  if(!pengisi){
+    showRowStatus(kelas,"⚠️ Nama Pengisi wajib diisi.","orange");return;
+  }
+
+  const payload={tarikh,hari,kelas:[{nama:kelas,pengisi,hadir,jumlah,catatan}]};
+  const btn=document.querySelector(`.row-btn[data-kelas="${kelas}"]`);
+  btn.disabled=true;btn.textContent="Menghantar...";
+  showRowStatus(kelas,"⏳ Menghantar ke Google Sheet...","#333");
+
+  try{
+    await fetch(GOOGLE_WEBAPP_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    showRowStatus(kelas,"✅ Berjaya disimpan ke Google Sheet.","green");
+    saveLocal();
+  }catch(e){
+    console.error(e);
+    showRowStatus(kelas,"❌ Ralat sambungan.","red");
+  }finally{
+    btn.disabled=false;btn.textContent="Simpan";
+  }
+}
+
+function showRowStatus(kelas,msg,color){
+  const el=document.querySelector(`.row-status[data-status-for="${kelas}"]`);
+  if(el){el.textContent=msg;el.style.color=color||"green";setTimeout(()=>{if(el.textContent===msg)el.textContent="";},6000);}
+}
+function showGlobalStatus(msg,color){
+  globalStatusEl.textContent=msg;globalStatusEl.style.color=color||"green";
+  setTimeout(()=>{globalStatusEl.textContent="";},6000);
+}
+
+document.querySelectorAll(".row-btn").forEach(btn=>{
+  btn.addEventListener("click",()=>saveRowToGoogle(btn.dataset.kelas));
+});
+document.getElementById("saveAllLocal").onclick=saveLocal;
+document.getElementById("clearAll").onclick=()=>{
+  if(confirm("Kosongkan semua data?")){
+    localStorage.removeItem("kehadiranSTS_v22");
+    document.querySelectorAll("input").forEach(i=>i.value="");
+    showGlobalStatus("🧹 Semua data dikosongkan.","#333");
+  }
+};
+document.getElementById("exportCSV").onclick=()=>{
+  const data=collectAllData();
+  let csv="Tarikh,Hari,Kelas,Nama Pengisi,Bil. Hadir,Jumlah Murid,Catatan\n";
+  data.kelas.forEach(r=>{
+    csv+=`"${data.tarikh}","${data.hari}","${r.nama}","${r.pengisi}","${r.hadir}","${r.jumlah}","${r.catatan}"\n`;
+  });
+  const blob=new Blob([csv],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=`Laporan_Kehadiran_${data.tarikh||"tanpa_tarikh"}.csv`;
+  a.click();
+};
+
+window.addEventListener("load",loadLocal);
+</script>
+</body>
+</html>
